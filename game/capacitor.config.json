@@ -1,0 +1,19 @@
+{
+  "appId": "com.humanstackrun.game",
+  "appName": "Human Stack Run",
+  "webDir": ".",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#87CEEB",
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "backgroundColor": "#87CEEB",
+      "showSpinner": false
+    }
+  }
+}

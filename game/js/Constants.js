@@ -168,6 +168,7 @@ export const DIFFICULTY = {
   MIN_NPC_DIST: 4,
   SPEED_INCREASE: 0.00004,
   MAX_SPEED_MULT: 2.0,
+  INTERVAL_DECREASE_RATE: 0.5,
 };
 
 // ── Scoring ─────────────────────────────────────────────────
