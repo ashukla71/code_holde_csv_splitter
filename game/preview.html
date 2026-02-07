@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Human Stack Run — 3D Preview</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; font-family: 'Arial', sans-serif; }
+  canvas { display: block; }
+  #info {
+    position: absolute; top: 12px; left: 0; right: 0; text-align: center;
+    color: #fff; font-size: 16px; text-shadow: 0 2px 6px rgba(0,0,0,0.7);
+    pointer-events: none; z-index: 10;
+  }
+  #info h1 { font-size: 28px; margin-bottom: 4px; color: #FFD700; }
+  #hud {
+    position: absolute; top: 70px; right: 20px;
+    color: #fff; font-size: 18px; font-weight: bold;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+    pointer-events: none; z-index: 10;
+  }
+  #hud div { margin-bottom: 6px; }
+  #label {
+    position: absolute; bottom: 20px; left: 0; right: 0; text-align: center;
+    color: #fff; font-size: 14px; opacity: 0.7;
+    pointer-events: none; z-index: 10;
+  }
+</style>
+</head>
+<body>
+
+<div id="info">
+  <h1>HUMAN STACK RUN</h1>
+  <span>3D Game Preview — This is how the game will look!</span>
+</div>
+
+<div id="hud">
+  <div>Score: 1,280</div>
+  <div>Stack: 7</div>
+</div>
+
+<div id="label">Rotate: drag mouse/touch &bull; Zoom: scroll/pinch &bull; This is a static preview of the gameplay scene</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ── Setup ────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+scene.fog = new THREE.Fog(0x87CEEB, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 6, 10);
+camera.lookAt(0, 2, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2.5, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI / 2.1;
+
+// ── Lighting ─────────────────────────────────────────
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+scene.add(ambientLight);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+dirLight.position.set(5, 15, 8);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.left = -15;
+dirLight.shadow.camera.right = 15;
+dirLight.shadow.camera.top = 15;
+dirLight.shadow.camera.bottom = -15;
+scene.add(dirLight);
+
+const hemiLight = new THREE.HemisphereLight(0x87CEEB, 0x556B2F, 0.4);
+scene.add(hemiLight);
+
+// ── Materials helper ─────────────────────────────────
+function mat(color) {
+  return new THREE.MeshLambertMaterial({ color });
+}
+
+// ── Road ─────────────────────────────────────────────
+const roadGeo = new THREE.PlaneGeometry(5, 100);
+const roadMat = new THREE.MeshLambertMaterial({ color: 0x555555 });
+const road = new THREE.Mesh(roadGeo, roadMat);
+road.rotation.x = -Math.PI / 2;
+road.position.set(0, 0.01, -30);
+road.receiveShadow = true;
+scene.add(road);
+
+// Lane dashes
+for (let z = -70; z < 30; z += 3) {
+  const dash = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.08, 1.2),
+    mat(0xFFFFFF)
+  );
+  dash.rotation.x = -Math.PI / 2;
+  dash.position.set(-0.8, 0.02, z);
+  scene.add(dash);
+  const dash2 = dash.clone();
+  dash2.position.x = 0.8;
+  scene.add(dash2);
+}
+
+// Sidewalks
+for (const side of [-1, 1]) {
+  const sidewalk = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 0.15, 100),
+    mat(0x999999)
+  );
+  sidewalk.position.set(side * 3.1, 0.075, -30);
+  sidewalk.receiveShadow = true;
+  scene.add(sidewalk);
+}
+
+// Ground / grass
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 120),
+  mat(0x4CAF50)
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(0, -0.01, -30);
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ── Buildings (background scenery) ───────────────────
+function addBuilding(x, z, w, h, d, color) {
+  const bld = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  bld.position.set(x, h / 2, z);
+  bld.castShadow = true;
+  bld.receiveShadow = true;
+  scene.add(bld);
+  // windows
+  for (let wy = 1; wy < h - 0.5; wy += 1.2) {
+    for (let wz = -d / 3; wz <= d / 3; wz += d / 3) {
+      const win = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.3, 0.4),
+        mat(0xFFEB3B)
+      );
+      win.position.set(x + (x > 0 ? -w/2 - 0.01 : w/2 + 0.01), wy, z + wz);
+      win.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(win);
+    }
+  }
+}
+
+const buildingColors = [0x5C6BC0, 0xEF5350, 0x26A69A, 0xFF7043, 0x78909C, 0xAB47BC];
+for (let z = -60; z < 20; z += 8) {
+  const h = 3 + Math.random() * 7;
+  const c = buildingColors[Math.floor(Math.random() * buildingColors.length)];
+  addBuilding(-6 - Math.random() * 3, z, 2 + Math.random() * 2, h, 3 + Math.random() * 3, c);
+  const h2 = 3 + Math.random() * 7;
+  const c2 = buildingColors[Math.floor(Math.random() * buildingColors.length)];
+  addBuilding(6 + Math.random() * 3, z, 2 + Math.random() * 2, h2, 3 + Math.random() * 3, c2);
+}
+
+// ── Trees ────────────────────────────────────────────
+function addTree(x, z) {
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.8, 6), mat(0x795548));
+  trunk.position.set(x, 0.4, z);
+  trunk.castShadow = true;
+  scene.add(trunk);
+  const leaves = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 5), mat(0x2E7D32));
+  leaves.position.set(x, 1.1, z);
+  leaves.castShadow = true;
+  scene.add(leaves);
+}
+for (let z = -50; z < 10; z += 5) {
+  addTree(-4 + Math.random() * 0.5, z + Math.random() * 2);
+  addTree(4 + Math.random() * 0.5, z + Math.random() * 2);
+}
+
+// ── Character builder ────────────────────────────────
+function createCharacter(bodyColor, headColor, shortsColor, scaleX = 1.0) {
+  const group = new THREE.Group();
+
+  // Body (torso)
+  const torso = new THREE.Mesh(
+    new THREE.BoxGeometry(0.35 * scaleX, 0.32, 0.2),
+    mat(bodyColor)
+  );
+  torso.position.y = 0.30;
+  torso.castShadow = true;
+  group.add(torso);
+
+  // Head
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 8, 6),
+    mat(headColor)
+  );
+  head.position.y = 0.56;
+  head.castShadow = true;
+  group.add(head);
+
+  // Eyes
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.03, 6, 4),
+      mat(0xFFFFFF)
+    );
+    eye.position.set(side * 0.05, 0.58, 0.12);
+    group.add(eye);
+    const pupil = new THREE.Mesh(
+      new THREE.SphereGeometry(0.015, 4, 4),
+      mat(0x000000)
+    );
+    pupil.position.set(side * 0.05, 0.58, 0.14);
+    group.add(pupil);
+  }
+
+  // Shorts / legs
+  const shorts = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34 * scaleX, 0.12, 0.2),
+    mat(shortsColor)
+  );
+  shorts.position.y = 0.12;
+  group.add(shorts);
+
+  // Legs
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.05, 0.22, 6),
+      mat(headColor)
+    );
+    leg.position.set(side * 0.09 * scaleX, -0.03, 0);
+    leg.castShadow = true;
+    group.add(leg);
+  }
+
+  // Arms
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.04, 0.28, 6),
+      mat(headColor)
+    );
+    arm.position.set(side * 0.24 * scaleX, 0.28, 0);
+    arm.rotation.z = side * 0.3;
+    arm.castShadow = true;
+    group.add(arm);
+  }
+
+  return group;
+}
+
+// ── Player Stack ─────────────────────────────────────
+const stackGroup = new THREE.Group();
+stackGroup.position.set(0, 0, 0);
+scene.add(stackGroup);
+
+const charConfigs = [
+  { body: 0xFF6B35, head: 0xFFCC99, shorts: 0xCC4400, sx: 1.0 },   // Player (orange)
+  { body: 0x4CAF50, head: 0x66BB6A, shorts: 0x388E3C, sx: 1.0 },   // Athlete
+  { body: 0x795548, head: 0x8D6E63, shorts: 0x5D4037, sx: 1.4 },   // Heavy
+  { body: 0xFF9800, head: 0xFFB74D, shorts: 0xE65100, sx: 1.0 },   // Clown
+  { body: 0x9C27B0, head: 0xBA68C8, shorts: 0x7B1FA2, sx: 1.0 },   // Grandparent
+  { body: 0x212121, head: 0x424242, shorts: 0x111111, sx: 1.0 },   // Ninja
+  { body: 0x2196F3, head: 0x64B5F6, shorts: 0x1565C0, sx: 1.0 },   // Bonus blue
+];
+
+const stackChars = [];
+const CHAR_H = 0.58;
+for (let i = 0; i < 7; i++) {
+  const cfg = charConfigs[i];
+  const ch = createCharacter(cfg.body, cfg.head, cfg.shorts, cfg.sx);
+  ch.position.y = i * CHAR_H;
+  stackGroup.add(ch);
+  stackChars.push(ch);
+}
+
+// ── Collectable NPCs on the road ─────────────────────
+const npcConfigs = [
+  { body: 0x4CAF50, head: 0x66BB6A, shorts: 0x388E3C, x: 1.0, z: -8 },
+  { body: 0xFF9800, head: 0xFFB74D, shorts: 0xE65100, x: -0.7, z: -14 },
+  { body: 0x9C27B0, head: 0xBA68C8, shorts: 0x7B1FA2, x: 0.3, z: -20 },
+  { body: 0x212121, head: 0x424242, shorts: 0x111111, x: -1.2, z: -28 },
+];
+
+const npcs = [];
+npcConfigs.forEach(cfg => {
+  const npc = createCharacter(cfg.body, cfg.head, cfg.shorts, 1.0);
+  npc.position.set(cfg.x, 0, cfg.z);
+  // Add floating animation marker
+  npc.userData.baseY = 0;
+  npc.userData.floatOffset = Math.random() * Math.PI * 2;
+  scene.add(npc);
+  npcs.push(npc);
+
+  // Glow ring under NPC
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.45, 16),
+    new THREE.MeshBasicMaterial({ color: 0xFFD700, transparent: true, opacity: 0.5 })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(cfg.x, 0.02, cfg.z);
+  scene.add(ring);
+});
+
+// ── Obstacles ────────────────────────────────────────
+
+// Low Bridge
+const bridgeGroup = new THREE.Group();
+bridgeGroup.position.set(0, 0, -35);
+scene.add(bridgeGroup);
+
+// Bridge pillars
+for (const side of [-1, 1]) {
+  const pillar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 3.5, 0.4),
+    mat(0x8B4513)
+  );
+  pillar.position.set(side * 2.6, 1.75, 0);
+  pillar.castShadow = true;
+  bridgeGroup.add(pillar);
+}
+// Bridge beam (low enough to cut stack)
+const beam = new THREE.Mesh(
+  new THREE.BoxGeometry(5.6, 0.35, 0.5),
+  mat(0xA0522D)
+);
+beam.position.y = 2.2; // cuts off top of tall stacks
+beam.castShadow = true;
+bridgeGroup.add(beam);
+
+// Warning stripes on beam
+const stripeGeo = new THREE.PlaneGeometry(0.3, 0.34);
+const stripeMat = new THREE.MeshBasicMaterial({ color: 0xFFEB3B });
+for (let sx = -2.5; sx <= 2.5; sx += 0.7) {
+  const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+  stripe.position.set(sx, 2.2, 0.26);
+  bridgeGroup.add(stripe);
+}
+
+// Spinning Blade
+const bladeGroup = new THREE.Group();
+bladeGroup.position.set(-0.5, 0, -45);
+scene.add(bladeGroup);
+
+const bladePole = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.06, 0.06, 1.5, 8),
+  mat(0x757575)
+);
+bladePole.position.y = 0.75;
+bladeGroup.add(bladePole);
+
+const bladeMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.8, 0.8, 0.06, 16),
+  mat(0xB0BEC5)
+);
+bladeMesh.position.y = 1.2;
+bladeMesh.castShadow = true;
+bladeGroup.add(bladeMesh);
+
+// Traffic car
+const car = new THREE.Group();
+car.position.set(1.5, 0, -52);
+scene.add(car);
+
+const carBody = new THREE.Mesh(
+  new THREE.BoxGeometry(0.7, 0.5, 1.0),
+  mat(0xF44336)
+);
+carBody.position.y = 0.35;
+carBody.castShadow = true;
+car.add(carBody);
+
+const carRoof = new THREE.Mesh(
+  new THREE.BoxGeometry(0.55, 0.3, 0.5),
+  mat(0xD32F2F)
+);
+carRoof.position.y = 0.7;
+car.add(carRoof);
+
+// Wheels
+for (const wx of [-0.3, 0.3]) {
+  for (const wz of [-0.35, 0.35]) {
+    const wheel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.1, 0.12, 8),
+      mat(0x333333)
+    );
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(wx, 0.1, wz);
+    car.add(wheel);
+  }
+}
+
+// Wind Zone (translucent box)
+const windZone = new THREE.Mesh(
+  new THREE.BoxGeometry(2.5, 4, 2.5),
+  new THREE.MeshBasicMaterial({ color: 0x64C8FF, transparent: true, opacity: 0.15 })
+);
+windZone.position.set(0.8, 2, -60);
+scene.add(windZone);
+
+// Wind particles (simple small cubes)
+const windParticles = [];
+for (let i = 0; i < 15; i++) {
+  const p = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 0.15, 0.02),
+    new THREE.MeshBasicMaterial({ color: 0x90CAF9, transparent: true, opacity: 0.6 })
+  );
+  p.position.set(
+    0.8 + (Math.random() - 0.5) * 2.2,
+    0.5 + Math.random() * 3.5,
+    -60 + (Math.random() - 0.5) * 2.2
+  );
+  p.userData.baseX = p.position.x;
+  p.userData.speed = 0.01 + Math.random() * 0.03;
+  scene.add(p);
+  windParticles.push(p);
+}
+
+// Falling crate with shadow warning
+const crate = new THREE.Mesh(
+  new THREE.BoxGeometry(0.5, 0.5, 0.5),
+  mat(0xFF5722)
+);
+crate.position.set(-0.3, 5, -55);
+crate.castShadow = true;
+crate.rotation.y = 0.3;
+crate.rotation.z = 0.2;
+scene.add(crate);
+
+// Warning circle on ground
+const warning = new THREE.Mesh(
+  new THREE.RingGeometry(0.2, 0.5, 16),
+  new THREE.MeshBasicMaterial({ color: 0xFF0000, transparent: true, opacity: 0.4 })
+);
+warning.rotation.x = -Math.PI / 2;
+warning.position.set(-0.3, 0.02, -55);
+scene.add(warning);
+
+// ── Fallen ragdoll characters (for fun) ──────────────
+function addFallenChar(x, z, rotX, rotZ, bodyColor, headColor, shortsColor) {
+  const ch = createCharacter(bodyColor, headColor, shortsColor);
+  ch.position.set(x, 0.15, z);
+  ch.rotation.x = rotX;
+  ch.rotation.z = rotZ;
+  scene.add(ch);
+}
+addFallenChar(1.8, -36, Math.PI / 2, 0.3, 0x4CAF50, 0x66BB6A, 0x388E3C);
+addFallenChar(-1.5, -37, -Math.PI / 3, -0.5, 0xFF9800, 0xFFB74D, 0xE65100);
+addFallenChar(2.2, -38, Math.PI / 2, 0.8, 0x2196F3, 0x64B5F6, 0x1565C0);
+
+// ── Clouds ───────────────────────────────────────────
+for (let i = 0; i < 10; i++) {
+  const cloudGroup = new THREE.Group();
+  const numBlobs = 3 + Math.floor(Math.random() * 3);
+  for (let b = 0; b < numBlobs; b++) {
+    const blob = new THREE.Mesh(
+      new THREE.SphereGeometry(0.6 + Math.random() * 0.8, 7, 5),
+      new THREE.MeshLambertMaterial({ color: 0xFFFFFF })
+    );
+    blob.position.set(b * 0.7, Math.random() * 0.3, Math.random() * 0.4);
+    cloudGroup.add(blob);
+  }
+  cloudGroup.position.set(
+    (Math.random() - 0.5) * 40,
+    12 + Math.random() * 6,
+    -20 + (Math.random() - 0.5) * 60
+  );
+  cloudGroup.userData.speed = 0.003 + Math.random() * 0.005;
+  scene.add(cloudGroup);
+}
+
+// ── Animation loop ───────────────────────────────────
+let time = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  time += 0.016;
+
+  // Stack wobble
+  stackGroup.rotation.z = Math.sin(time * 1.5) * 0.06;
+  stackGroup.rotation.x = Math.sin(time * 1.1 + 0.5) * 0.03;
+
+  // Per-character wobble (increases with height)
+  stackChars.forEach((ch, i) => {
+    if (i > 0) {
+      ch.rotation.z = Math.sin(time * 2 + i * 0.5) * 0.04 * i;
+      ch.rotation.x = Math.cos(time * 1.7 + i * 0.3) * 0.02 * i;
+    }
+    // Leg animation (running)
+    const legs = ch.children.filter((_, idx) => idx >= 5 && idx <= 6);
+    if (legs.length === 2) {
+      legs[0].rotation.x = Math.sin(time * 8 + i) * 0.4;
+      legs[1].rotation.x = -Math.sin(time * 8 + i) * 0.4;
+    }
+    // Arm animation
+    const arms = ch.children.filter((_, idx) => idx >= 7 && idx <= 8);
+    if (arms.length === 2) {
+      arms[0].rotation.x = -Math.sin(time * 8 + i) * 0.3;
+      arms[1].rotation.x = Math.sin(time * 8 + i) * 0.3;
+    }
+  });
+
+  // NPC floating
+  npcs.forEach(npc => {
+    npc.position.y = npc.userData.baseY + Math.sin(time * 3 + npc.userData.floatOffset) * 0.15 + 0.15;
+    npc.rotation.y = Math.sin(time + npc.userData.floatOffset) * 0.3;
+  });
+
+  // Blade spinning
+  bladeMesh.rotation.y += 0.08;
+
+  // Car moving laterally
+  car.position.x = Math.sin(time * 1.2) * 1.5;
+
+  // Wind particles
+  windParticles.forEach(p => {
+    p.position.x += p.userData.speed;
+    if (p.position.x > 2.5) p.position.x = p.userData.baseX - 1;
+    p.material.opacity = 0.3 + Math.sin(time * 5 + p.position.y) * 0.3;
+  });
+
+  // Warning pulse
+  warning.material.opacity = 0.2 + Math.sin(time * 6) * 0.3;
+
+  // Crate bobbing (as if about to fall)
+  crate.position.y = 5 + Math.sin(time * 2) * 0.2;
+  crate.rotation.z = 0.2 + Math.sin(time * 3) * 0.1;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// ── Resize handler ───────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
